@@ -101,9 +101,44 @@ def test_ssh_cmd_login_runs_plain_text(ssh_host, name):
     assert _lines(result.stdout) == expected
 
 
-def test_ssh_a_script_past_the_limits_is_refused_before_sending(ssh_host):
-    with pytest.raises(ValueError, match="fits neither"):
-        ssh_host.run(BIG[0], check=False, timeout=60)
+def _staged_files(host) -> list:
+    result = host.run(
+        "Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'hostctl-*.tmp' "
+        "| ForEach-Object Name",
+        check=False,
+        encoding="utf-8",
+        timeout=60,
+    )
+    return _lines(result.stdout)
+
+
+def test_ssh_a_200k_script_is_staged_and_removed(ssh_host):
+    before = _staged_files(ssh_host)
+    result = ssh_host.run(BIG[0], check=False, encoding="utf-8", timeout=180)
+    assert result.returncode == 0, result.stderr
+    assert _lines(result.stdout) == BIG[1]
+    assert _staged_files(ssh_host) == before
+
+
+def test_ssh_a_staged_script_keeps_non_ascii_and_caller_stdin(ssh_host):
+    script = (
+        "# " + "padding " * 2000 + "\n"
+        "Write-Output (([int[]][char[]]'ñ€') -join ',')\n"
+        "Write-Output ('stdin ' + [Console]::In.ReadToEnd().Trim())"
+    )
+    result = ssh_host.run(
+        script, input="data\n", check=False, encoding="utf-8", timeout=180
+    )
+    assert result.returncode == 0, result.stderr
+    assert _lines(result.stdout) == ["241,8364", "stdin data"]
+
+
+def test_ssh_a_failing_staged_script_leaves_no_file(ssh_host):
+    before = _staged_files(ssh_host)
+    script = "# " + "padding " * 2000 + "\nWrite-Error 'boom'\nexit 9"
+    result = ssh_host.run(script, check=False, encoding="utf-8", timeout=180)
+    assert result.returncode == 9
+    assert _staged_files(ssh_host) == before
 
 
 def test_ssh_cmd_login_keeps_caller_stdin(ssh_host):

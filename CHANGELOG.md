@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   UTF-8 on stdin, and the native leg and the WinRM path scripts carry hosts,
   paths and markers as quoted literals. File contents still move as base64
   chunks written as bytes and never executed.
+- Over SSH to a Windows target with a `cmd` login shell, a PowerShell script too
+  large for stdin (4000 bytes) and the command line (about 8000 characters) is
+  staged as a temporary text file over SFTP and run from its text; without SFTP
+  the call raises `ValueError`. Native WinRM with `auth="kerberos"` asks for
+  Kerberos instead of an explicit Negotiate that default credentials cannot use
+  over HTTP.
 
 ## [0.4.1] - 2026-10-22
 
