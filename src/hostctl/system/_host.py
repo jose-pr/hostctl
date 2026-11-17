@@ -35,6 +35,7 @@ from ..provider._selector import ProviderSelector
 from ..shell import shell_flavour
 from ..shell._flavour import ShellFlavour
 from ..shell._invocation import render_command
+from ..shell._powershell import ScriptTooLarge
 from ..shell._vocabulary import wants_epilogue
 from ..host._host import Host, _HostExecutor
 from ..host._config import HostConfig
@@ -45,6 +46,7 @@ from ..shell._grammar import Command, starts_direct_command
 from ..paths._composite import CompositePosixPath, CompositeWindowsPath
 from ._config import SystemConfig
 from ._shell_plan import _ShellContext, _shell_invocation
+from ._staging import STAGE_PATH, stage_script
 
 if typing.TYPE_CHECKING:
     from ._resolvers import ProviderResolver
@@ -797,6 +799,7 @@ class SystemHost(Host):
             stdin_free=login_shell is not None
             and options.get("input") is None
             and options.get("stdin") is None,
+            stage_path=STAGE_PATH.get(),
         )
         options = self._out_of_band_env(provider, rendered, options)
         if rendered.stdin is not None:
@@ -805,7 +808,10 @@ class SystemHost(Host):
 
     def _run_with_provider(self, provider, cmds, **kwargs):
         self._ensure_provider_connected(provider)
-        command, args, options = self._render_dispatch(provider, cmds, kwargs)
+        try:
+            command, args, options = self._render_dispatch(provider, cmds, kwargs)
+        except ScriptTooLarge as exc:
+            return self._run_staged(provider, cmds, kwargs, exc)
         env = kwargs.get("env")
         if env and isinstance(env, collections.abc.Mapping):
             # A value embedded in the command text would otherwise reach the
@@ -819,6 +825,29 @@ class SystemHost(Host):
                     lambda: provider.execute(command, *args, **options),
                 )
         return provider.execute(command, *args, **options)
+
+    def _run_staged(self, provider, cmds, kwargs, too_large):
+        """Run a script that fits neither stdin nor the command line from a file.
+
+        The command removes the file before the script starts; the unlink here
+        covers a command that never started.
+        """
+        try:
+            staged, location = stage_script(self, too_large.script, str(too_large))
+        except ValueError as exc:
+            raise exc from too_large
+        token = STAGE_PATH.set(location)
+        try:
+            return self._run_with_provider(provider, cmds, **kwargs)
+        finally:
+            STAGE_PATH.reset(token)
+            try:
+                staged.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    def _stage_text(staged) -> str:
+        return str(staged)
 
     def _render_dispatch(self, provider, cmds, kwargs):
         """The `(command, args, options)` this call sends to `provider`.

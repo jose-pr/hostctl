@@ -708,7 +708,8 @@ Behaviour:
   one-line `-Command` bootstrap that reads stdin whole) when the call has no
   `input=`/`stdin=`; with stdin taken the script is one `-Command` argument,
   `& ([ScriptBlock]::Create(...))` over quoted text. No script is base64-decoded
-  or written to a file. Every form starts with `$ProgressPreference='SilentlyContinue'`,
+  or run with `-File`; one past about 8000 characters (4000 bytes of stdin) is
+  staged over SFTP as a temp text file (`ScriptTooLarge`, `stage_path=`). Every form starts with `$ProgressPreference='SilentlyContinue'`,
   and `PWSH` adds `$PSStyle.OutputRendering = 'PlainText'`, so captured output
   carries no ANSI colour.
 - See "Gotchas" for fork behaviour and the event-loop thread.
@@ -1289,7 +1290,7 @@ ShellFlavour.environment_assignment(key, value) -> str
 ShellFlavour.redirect(value, target, operand) -> str
 ShellFlavour.redirect_operand(value) -> str
 PowerShellFlavour(major_version=5, executable=None)
-PowerShellFlavour.command(cmds, *, executable=None, cwd=None, env=None, login_shell=None, stdin_free=False) -> ShellCommand
+PowerShellFlavour.command(cmds, *, executable=None, cwd=None, env=None, login_shell=None, stdin_free=False, stage_path=None) -> ShellCommand
 ```
 
 - `script()` builds one script in the flavour's language; `epilogue=False`

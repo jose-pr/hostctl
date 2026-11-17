@@ -18,6 +18,7 @@ def render_command(
     env: typing.Optional[CommandEnvironment] = None,
     login_shell: typing.Optional[str] = None,
     stdin_free: bool = False,
+    stage_path: typing.Optional[str] = None,
 ) -> ShellCommand:
     """`flavour.command()` for a line a login shell parses before it runs.
 
@@ -26,13 +27,17 @@ def render_command(
     it on arrival. The keyword is left off when there is none, so a flavour
     written before it existed keeps working for local use. `stdin_free` says
     the call sends no input of its own, so a flavour that can deliver its
-    script on standard input may (see `ShellCommand.stdin`).
+    script on standard input may (see `ShellCommand.stdin`). `stage_path` is
+    where a script too large for either was written as a file, for a flavour
+    that raises `ScriptTooLarge`.
     """
     options: typing.Dict[str, object] = {}
     if login_shell is not None:
         options["login_shell"] = login_shell
     if stdin_free and flavour.accepts_script_stdin:
         options["stdin_free"] = True
+    if stage_path is not None:
+        options["stage_path"] = stage_path
     return flavour.command(cmds, executable=executable, cwd=cwd, env=env, **options)
 
 

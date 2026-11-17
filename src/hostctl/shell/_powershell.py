@@ -68,6 +68,38 @@ def text_expression(value: str) -> str:
     return "(-join(" + ",".join(pieces) + "))"
 
 
+class ScriptTooLarge(ValueError):
+    """A script fits neither a Windows OpenSSH server's stdin nor a cmd.exe line.
+
+    `script` is what must be staged as a file; call `command(stage_path=...)`
+    with where it was put.
+    """
+
+    def __init__(self, script: str) -> None:
+        super().__init__(
+            f"a script of {len(script)} characters fits neither the "
+            f"{_CMD_LINE_LIMIT}-character cmd.exe command line nor the "
+            f"{_STDIN_LIMIT} bytes of standard input a Windows OpenSSH server "
+            "hands PowerShell reliably"
+        )
+        self.script = script
+
+
+def staged_expression(path: str) -> str:
+    """Read the script at `path` as text, delete the file, then run the text.
+
+    The file is gone before the script starts, so a failing script leaves
+    nothing behind. The text is run as a script block, never with `-File`, so
+    no execution policy applies.
+    """
+    location = text_expression(path)
+    return (
+        f"$t=[IO.File]::ReadAllText({location},[Text.Encoding]::UTF8);"
+        f"Remove-Item -LiteralPath {location} -Force;"
+        "& ([ScriptBlock]::Create($t))"
+    )
+
+
 def script_expression(script: str) -> str:
     """One-line PowerShell that runs `script` from text, with no file.
 
@@ -409,6 +441,7 @@ class PowerShellFlavour(ShellFlavour):
         env: typing.Optional[CommandEnvironment] = None,
         login_shell: typing.Optional[str] = None,
         stdin_free: bool = False,
+        stage_path: typing.Optional[str] = None,
     ) -> ShellCommand:
         program = executable or self.default_executable
         options = (program, "-NoProfile", "-NonInteractive")
@@ -438,7 +471,7 @@ class PowerShellFlavour(ShellFlavour):
         too_big_for_stdin = (
             login_shell == "cmd" and len(script.encode("utf-8")) > _STDIN_LIMIT
         )
-        if stdin_free and not too_big_for_stdin:
+        if stdin_free and not too_big_for_stdin and stage_path is None:
             # The script rides on standard input: nothing in the command line
             # for a login shell to parse or endpoint protection to flag. A
             # one-line body goes to `-Command -`; any other is read whole by
@@ -452,6 +485,8 @@ class PowerShellFlavour(ShellFlavour):
         # The caller owns standard input, so the script rides on the command
         # line as one line of text and the stdin it reads stays intact.
         expression = script_expression(script)
+        if stage_path is not None:
+            expression = staged_expression(stage_path)
         if login_shell == "powershell":
             words = (*options[1:], "-Command", expression)
             line = f"& {_literal(program)} " + " ".join(_literal(w) for w in words)
@@ -460,12 +495,7 @@ class PowerShellFlavour(ShellFlavour):
         if login_shell == "cmd":
             line = _echo_argument(line)
             if len(line) > _CMD_LINE_LIMIT:
-                raise ValueError(
-                    f"a script of {len(script)} characters fits neither the "
-                    f"{_CMD_LINE_LIMIT}-character cmd.exe command line nor the "
-                    f"{_STDIN_LIMIT} bytes of standard input a Windows OpenSSH "
-                    "server hands PowerShell reliably"
-                )
+                raise ScriptTooLarge(script)
         return ShellCommand(line, None)
 
     def invocation(
