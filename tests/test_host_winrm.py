@@ -997,3 +997,15 @@ def test_a_non_psrp_leg_has_no_runspace():
     with pytest.raises(NotImplementedError, match="PSRP runspaces"):
         transport.runspace()
     assert "runspace" not in transport.capabilities
+
+
+@pytest.mark.parametrize(
+    "transport, authentication", (("kerberos", "Kerberos"), ("ntlm", "Negotiate"))
+)
+def test_native_winrm_asks_for_the_authentication_its_transport_names(
+    transport, authentication
+):
+    """Explicit Negotiate with default credentials over HTTP is refused unless
+    the target is a TrustedHost; Kerberos is not."""
+    wrapper = NativeWinRMSession("h.example", transport=transport)._wrapper("x")
+    assert f"Authentication='{authentication}'" in wrapper

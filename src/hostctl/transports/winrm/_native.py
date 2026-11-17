@@ -76,6 +76,7 @@ class NativeWinRMSession:
         self.port = port
         self.timeout = timeout
         self.open_timeout = open_timeout
+        self.transport = transport
         if transport not in {"ntlm", "kerberos"}:
             raise NotImplementedError(
                 "native WinRM supports only current-context Negotiate (ntlm/kerberos)"
@@ -112,7 +113,9 @@ class NativeWinRMSession:
         marker = marker or exit_marker()
         options = [
             "ComputerName=$h",
-            "Authentication='Negotiate'",
+            # Explicit Negotiate with default credentials is refused over HTTP
+            # unless the target is a TrustedHost; Kerberos is not.
+            f"Authentication='{'Kerberos' if self.transport == 'kerberos' else 'Negotiate'}'",
             f"UseSSL=${str(self.ssl).lower()}",
         ]
         if self.port is not None:
