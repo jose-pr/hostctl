@@ -297,3 +297,31 @@ def test_utime_of_a_directory_and_of_a_missing_path(backend, tmp_path):
     with pytest.raises(FileNotFoundError):
         backend.utime(str(tmp_path / "missing"), mtime=1)
     assert not (tmp_path / "missing").exists()
+
+
+@pytest.mark.parametrize("newline", ("\n", "\r\n"))
+def test_a_multi_line_non_ascii_script_runs_as_plain_stdin_text(transport, newline):
+    """The script is read from stdin as UTF-8 text and run: nothing is decoded."""
+    script = newline.join(
+        (
+            "if ($true) {",
+            "  Write-Output (([int[]][char[]]'h\u00e9 \u2713') -join ',')",
+            "}",
+            "Write-Output 'done'",
+            "exit 5",
+        )
+    )
+
+    result = transport.run(script, check=False, encoding="utf-8")
+
+    assert result.stdout.split() == ["104,233,32,10003", "done"]
+    assert result.returncode == 5, result.stderr
+
+
+def test_a_path_with_a_quote_and_a_percent_reaches_the_script_intact(backend, tmp_path):
+    target = tmp_path / "it's 100% a \u00e9 file.txt"
+
+    backend.write_bytes(str(target), b"payload")
+
+    assert target.read_bytes() == b"payload"
+    assert backend.read_bytes(str(target)) == b"payload"

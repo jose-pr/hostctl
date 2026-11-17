@@ -11,8 +11,9 @@ import typing
 from ..._windows import no_window_flags
 from ...executor import POWERSHELL_STATUS, expired
 from ...executor import _OMITTED, _Omitted
+from ...shell._powershell import text_expression
 from ._config import _NATIVE_BUNDLE
-from ._pywinrm import _Response, _b64
+from ._pywinrm import _Response
 
 #: Emitted by the remote script block and consumed by the local wrapper.
 #: `Invoke-Command` does not copy the remote `$LASTEXITCODE` into the calling
@@ -95,11 +96,12 @@ class NativeWinRMSession:
     def _wrapper(self, script: str, marker: typing.Optional[str] = None) -> str:
         """Build the local PowerShell program that performs one remote call.
 
-        Everything variable is base64 -- the host, the payload, the status
-        epilogue and the marker -- so no caller-supplied text is ever spliced
-        into PowerShell source.  The connection options are assembled as a
-        list rather than patched into rendered text afterwards: the previous
-        `str.replace` approach silently did nothing without a port and
+        Everything variable -- the host, the payload, the status epilogue and
+        the marker -- is a quoted PowerShell literal (`text_expression`), so
+        no caller-supplied text is ever spliced into PowerShell source and the
+        wrapper stays one line for `-Command -`.  The connection options are
+        assembled as a list rather than patched into rendered text afterwards:
+        the previous `str.replace` approach silently did nothing without a port and
         produced a hashtable `Invoke-Command` rejects with one.
 
         Remote output streams through one pipeline. Error records from the
@@ -132,11 +134,8 @@ class NativeWinRMSession:
             prelude = "$so=New-PSSessionOption " + " ".join(session_options) + ";"
             options.append("SessionOption=$so")
 
-        def decoded(name: str, value: str) -> str:
-            return (
-                f"${name}=[Text.Encoding]::UTF8.GetString("
-                f"[Convert]::FromBase64String('{_b64(value)}'));"
-            )
+        def assigned(name: str, value: str) -> str:
+            return f"${name}={text_expression(value)};"
 
         relay = (
             "ForEach-Object{"
@@ -164,10 +163,10 @@ class NativeWinRMSession:
             "$OutputEncoding=[Console]::OutputEncoding="
             "[Text.UTF8Encoding]::new($false);"
             "$ErrorActionPreference='Stop';"
-            + decoded("h", self.host)
-            + decoded("s", script)
-            + decoded("e", status_epilogue(marker))
-            + decoded("m", marker + ":")
+            + assigned("h", self.host)
+            + assigned("s", script)
+            + assigned("e", status_epilogue(marker))
+            + assigned("m", marker + ":")
             + prelude
             + "$o=@{"
             + ";".join(options)

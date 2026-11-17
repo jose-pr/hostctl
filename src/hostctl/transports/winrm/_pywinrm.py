@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import dataclasses
 import subprocess
 import time
@@ -23,6 +22,7 @@ from ...executor import (
     wants_text,
 )
 from ...executor import _OMITTED, _Omitted
+from ...shell._powershell import STDIN_SCRIPT_BOOTSTRAP
 
 
 class _WinRMResponse(typing.Protocol):
@@ -44,16 +44,19 @@ class _Response:
     std_err: bytes
 
 
-def _b64(value: str) -> str:
-    return base64.b64encode(value.encode("utf-8")).decode("ascii")
-
-
-#: Largest single Send to the remote shell: 64 KiB of script is about 87 KB as
-#: base64, under the smallest default `MaxEnvelopeSizekb` (150).
+#: Largest single Send to the remote shell: 64 KiB of script is about 87 KB once
+#: WS-Man base64-encodes it, under the smallest default `MaxEnvelopeSizekb` (150).
 _STDIN_CHUNK = 64 * 1024
 
 
-_PS_ARGV = ("-NoProfile", "-NonInteractive", "-Command", "-")
+# One argument, quoted for the command line WinRS builds: with `skip_cmd_shell`
+# it joins the arguments with spaces and quotes nothing.
+_PS_ARGV = (
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    subprocess.list2cmdline((STDIN_SCRIPT_BOOTSTRAP,)),
+)
 
 
 def _receive_timeouts() -> typing.Tuple[typing.Type[BaseException], ...]:
@@ -70,9 +73,10 @@ class _PywinrmStdinSession:
 
     `Session.run_ps` puts the script on a `powershell -encodedcommand` line
     that cmd.exe parses and caps near 8 KB. Here PowerShell starts directly
-    (`skip_cmd_shell`) and reads one ASCII bootstrap line from stdin, so no
-    command line bounds the script. `-Command -` writes plain text to stderr,
-    so there is no CLIXML to strip.
+    (`skip_cmd_shell`) with a one-line `-Command` that reads standard input to
+    its end and runs that text, so no command line bounds the script and no
+    file is written. `-Command` writes plain text to stderr, so there is no
+    CLIXML to strip.
 
     `timeout` is the total deadline of one call in seconds (`None` for none).
     """
@@ -90,11 +94,7 @@ class _PywinrmStdinSession:
         protocol = self._protocol
         limit = self.timeout if timeout is _OMITTED else timeout
         started = time.monotonic()
-        bootstrap = (
-            "$s=[Text.Encoding]::UTF8.GetString("
-            f"[Convert]::FromBase64String('{_b64(script)}'));"
-            ". ([ScriptBlock]::Create($s))\r\n"
-        ).encode("ascii")
+        payload = script.encode("utf-8")
         shell = protocol.open_shell()
         command_id = None
         timed_out = False
@@ -106,12 +106,12 @@ class _PywinrmStdinSession:
                 console_mode_stdin=False,
                 skip_cmd_shell=True,
             )
-            last = len(bootstrap) - 1
-            for start in range(0, len(bootstrap), _STDIN_CHUNK):
+            last = len(payload) - 1
+            for start in range(0, max(len(payload), 1), _STDIN_CHUNK):
                 protocol.send_command_input(
                     shell,
                     command_id,
-                    bootstrap[start : start + _STDIN_CHUNK],
+                    payload[start : start + _STDIN_CHUNK],
                     end=start + _STDIN_CHUNK > last,
                 )
             out, err, status = self._receive(shell, command_id, limit, started)

@@ -20,6 +20,7 @@ from hostctl.transports.winrm._path import WinRMPath
 from hostctl.transports.winrm._transport import _SCRIPT_BUDGET, _WinRMTransport
 from hostctl.transports.winrm._native import NativeWinRMSession
 from hostctl.transports.winrm._pywinrm import _PywinrmStdinSession
+from hostctl.shell._powershell import STDIN_SCRIPT_BOOTSTRAP, text_expression
 
 
 class _Response:
@@ -232,12 +233,12 @@ def test_the_stdin_session_starts_powershell_without_cmd_and_streams_the_script(
         "run_command",
         "S",
         "powershell.exe",
-        ["-NoProfile", "-NonInteractive", "-Command", "-"],
+        ["-NoProfile", "-NonInteractive", "-Command", f'"{STDIN_SCRIPT_BOOTSTRAP}"'],
         {"console_mode_stdin": False, "skip_cmd_shell": True},
     )
-    assert len(protocol.sends) == 5
+    assert len(protocol.sends) == 4
     assert all(size <= 65_536 for size, _ in protocol.sends)
-    assert [end for _, end in protocol.sends] == [False] * 4 + [True]
+    assert [end for _, end in protocol.sends] == [False] * 3 + [True]
     assert protocol.calls[-2:] == ["cleanup_command", "close_shell"]
 
 
@@ -427,13 +428,21 @@ def test_native_winrm_carries_the_remote_exit_code_through_a_marker():
     wrapper = NativeWinRMSession("server.example")._wrapper("cmd /c exit 7", marker)
     # The epilogue runs inside the remote script block, so the code travels
     # back as output; `Invoke-Command` never copies the remote $LASTEXITCODE.
-    epilogue = base64.b64encode(status_epilogue(marker).encode("utf-8")).decode("ascii")
-    assert epilogue in wrapper
+    assert text_expression(status_epilogue(marker)) in wrapper
     assert "$b=[ScriptBlock]::Create($s+[Environment]::NewLine+$e);" in wrapper
     # The marker line is consumed locally rather than reaching the caller.
     assert "StartsWith($m)" in wrapper
     assert wrapper.endswith("exit 1}")
     assert "$out+=" not in wrapper
+
+
+def test_native_winrm_wrapper_decodes_nothing_and_stays_one_line():
+    script = 'a\r\nb "%"\nc'
+    wrapper = NativeWinRMSession("it's.example")._wrapper(script)
+
+    assert "\n" not in wrapper and "\r" not in wrapper
+    assert "FromBase64String" not in wrapper
+    assert "$h='it''s.example';" in wrapper
 
 
 def test_the_exit_marker_is_per_call_so_output_cannot_forge_it():

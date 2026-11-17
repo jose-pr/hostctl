@@ -16,7 +16,7 @@ import uuid
 from pathapi import FileStat
 
 
-from ._pywinrm import _b64
+from ...shell._powershell import text_expression
 from ...paths._backend import WindowsBackendPath
 from ...paths._utime import dotnet_ticks
 
@@ -61,14 +61,10 @@ class WinRMPathBackend:
             "[Text.UTF8Encoding]::new($false)}catch{};"
             "$OutputEncoding=[Text.UTF8Encoding]::new($false)",
             "$ErrorActionPreference='Stop'",
-            "$p=[Text.Encoding]::UTF8.GetString("
-            f"[Convert]::FromBase64String('{_b64(path)}'))",
+            f"$p={text_expression(path)}",
         ]
         if target is not None:
-            values.append(
-                "$t=[Text.Encoding]::UTF8.GetString("
-                f"[Convert]::FromBase64String('{_b64(target)}'))"
-            )
+            values.append(f"$t={text_expression(target)}")
         values.append(
             "try {" + body + "} catch {"
             "$e=$_.Exception;"
@@ -274,7 +270,7 @@ class WinRMPathBackend:
             batch: typing.List[str] = []
             batch_size = 0
             # MEASURED, not guessed: the fixed cost is this path's own
-            # prelude, which carries the base64 of the path itself.
+            # prelude, which carries the path itself.
             overhead = len(self._script(temporary, "", target=path).encode("utf-8"))
             room = self.max_script_bytes - overhead - len(_append_operation(""))
             payload_size = min(self.chunk_size, (room // 4) * 3)

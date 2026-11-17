@@ -25,6 +25,8 @@ from typing import Dict, Iterable, Optional, Tuple
 from sftppath import BaseSFTPBackend
 from pathapi import FileStat
 
+from powershell_text import TEXT_EXPRESSION, evaluate
+
 
 class _Sandbox:
     """Map a target-flavoured absolute path into a temporary local root."""
@@ -192,8 +194,8 @@ class LocalSFTPBackend(BaseSFTPBackend):
 class WinRMFilesystemRunner:
     """Interpret WinRMPathBackend's structured scripts without executing them."""
 
-    _PATH = re.compile(r"\$p=.*?FromBase64String\('([^']+)'\)")
-    _TARGET = re.compile(r"\$t=.*?FromBase64String\('([^']+)'\)")
+    _PATH = re.compile(r"\$p=(" + TEXT_EXPRESSION + ")")
+    _TARGET = re.compile(r"\$t=(" + TEXT_EXPRESSION + ")")
     _PAYLOAD = re.compile(r"\$b=\[Convert\]::FromBase64String\('([^']+)'\)")
     _SEEK = re.compile(r"\$s\.Seek\((\d+),")
     _BUFFER = re.compile(r"New-Object byte\[\] (\d+)")
@@ -217,12 +219,8 @@ class WinRMFilesystemRunner:
         if path_match is None:
             raise AssertionError("WinRM script omitted its encoded path")
         target_match = cls._TARGET.search(script)
-        path = base64.b64decode(path_match.group(1)).decode("utf-8", "strict")
-        target = (
-            base64.b64decode(target_match.group(1)).decode("utf-8", "strict")
-            if target_match is not None
-            else None
-        )
+        path = evaluate(path_match.group(1))
+        target = evaluate(target_match.group(1)) if target_match is not None else None
         return path, target
 
     @staticmethod
