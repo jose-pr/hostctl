@@ -78,6 +78,14 @@ def script_expression(script: str) -> str:
     return f"& ([ScriptBlock]::Create({text_expression(text)}))"
 
 
+#: cmd.exe's command line ends at 8191 characters.
+_CMD_LINE_LIMIT = 8000
+#: Standard input a Windows OpenSSH server hands PowerShell: measured against a
+#: Windows Server 2025 sshd, PowerShell reads at most 4096 bytes of it before
+#: the read stalls, whichever reader it uses.
+_STDIN_LIMIT = 4000
+
+
 #: Command-line text that runs the script PowerShell reads from standard input.
 #: `-Command -` cannot do this for a multi-line script: it consumes standard
 #: input itself, a line at a time, and drops a block no blank line follows.
@@ -421,10 +429,16 @@ class PowerShellFlavour(ShellFlavour):
             # `cmd.exe /c`, hence the one-line rule.
             joined = prelude + (";" + body if body else "") + ";"
             joined += epilogue.lstrip("\n")
-            line = subprocess.list2cmdline((*options, "-Command", joined))
-            return ShellCommand(_echo_argument(line), None)
+            line = _echo_argument(
+                subprocess.list2cmdline((*options, "-Command", joined))
+            )
+            if len(line) <= _CMD_LINE_LIMIT:
+                return ShellCommand(line, None)
         no_newline_body = not (set(body) & {"\r", "\n"})
-        if stdin_free:
+        too_big_for_stdin = (
+            login_shell == "cmd" and len(script.encode("utf-8")) > _STDIN_LIMIT
+        )
+        if stdin_free and not too_big_for_stdin:
             # The script rides on standard input: nothing in the command line
             # for a login shell to parse or endpoint protection to flag. A
             # one-line body goes to `-Command -`; any other is read whole by
@@ -445,6 +459,13 @@ class PowerShellFlavour(ShellFlavour):
         line = subprocess.list2cmdline((*options, "-Command", expression))
         if login_shell == "cmd":
             line = _echo_argument(line)
+            if len(line) > _CMD_LINE_LIMIT:
+                raise ValueError(
+                    f"a script of {len(script)} characters fits neither the "
+                    f"{_CMD_LINE_LIMIT}-character cmd.exe command line nor the "
+                    f"{_STDIN_LIMIT} bytes of standard input a Windows OpenSSH "
+                    "server hands PowerShell reliably"
+                )
         return ShellCommand(line, None)
 
     def invocation(

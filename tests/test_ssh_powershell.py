@@ -188,3 +188,22 @@ def test_a_text_expression_is_one_line_of_printable_ascii():
     expression = text_expression('caf\u00e9 "q" 100%\r\n\U0001f600\t')
     assert all(" " <= char <= "~" for char in expression)
     assert expression.count("[char]") == 9
+
+
+def test_a_long_one_line_script_leaves_the_cmd_command_line_for_stdin():
+    body = ("Write-Output " + "x" * 3000 + " # c",)
+    rendered = POWERSHELL.command(body, login_shell="cmd", stdin_free=True)
+    assert len(rendered.command) < 300
+    assert rendered.stdin is not None
+
+
+def test_a_script_beyond_stdin_and_the_cmd_line_is_refused_not_hung():
+    """A Windows OpenSSH server stalls PowerShell's read past 4096 bytes of
+    stdin, and cmd.exe ends a command line at 8191 characters."""
+    body = ("Write-Output hi\n" * 1000,)
+    with pytest.raises(ValueError, match="fits neither"):
+        POWERSHELL.command(body, login_shell="cmd", stdin_free=True)
+    with pytest.raises(ValueError, match="fits neither"):
+        POWERSHELL.command(body, login_shell="cmd")
+    # Other login shells have no such limit.
+    assert POWERSHELL.command(body, login_shell="posix").command
