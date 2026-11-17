@@ -378,7 +378,9 @@ class ShellFlavour(abc.ABC):
         * PowerShell renders `-Command` for a `cmd` or POSIX login shell,
           the script on standard input (`ShellCommand.stdin`) when it
           cannot cross cmd.exe as an argument and the call leaves stdin
-          free, and `-EncodedCommand <base64 utf-16le>` as the last resort.
+          free, and otherwise one `-Command` argument that runs the script
+          from quoted text (`& ([ScriptBlock]::Create(...))`), so stdin
+          stays the caller's.
         * `cmd` escapes exactly one cmd layer and, for `login_shell="cmd"`,
           one more for the login shell's own parse -- see the divergence
           ledger in `docs/guide/contracts.md`.

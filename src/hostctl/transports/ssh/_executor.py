@@ -97,8 +97,8 @@ def _clixml_text(
 ) -> typing.Optional[typing.Union[str, bytes]]:
     """Decode the error text of a PowerShell CLIXML stderr; else return it as is.
 
-    `powershell -EncodedCommand` writes `#< CLIXML` plus XML records to
-    stderr; the `S="Error"` strings are the message, with line breaks escaped
+    A PowerShell that reports errors as XML (`-EncodedCommand`, remoting)
+    writes `#< CLIXML` plus XML records to stderr; the `S="Error"` strings are the message, with line breaks escaped
     as `_x000D__x000A_`. Anything that does not parse is left alone.
     """
     if not value:

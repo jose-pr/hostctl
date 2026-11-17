@@ -16,6 +16,7 @@ from hostctl.host._config import HostConfig
 from hostctl.shell._shell import Shell
 from hostctl.transports.ssh._config import SSHConfig
 from hostctl.shell._powershell import PowerShellFlavour
+from powershell_text import script_in
 from hostctl.transports.ssh._transport import _SSHTransport
 
 
@@ -544,23 +545,7 @@ def test_wait_keeps_output_the_caller_had_not_read():
 
 
 def _decoded_powershell(command):
-    """The script inside a rendered PowerShell command.
-
-    `PowerShellFlavour.command()` submits `-EncodedCommand <base64 utf-16le>`
-    so the remote login shell -- cmd.exe on a stock Windows OpenSSH server --
-    cannot reinterpret it. Assertions about what was rendered look inside.
-    """
-    import base64
-
-    text = str(command)
-    marker = "-EncodedCommand "
-    if marker not in text:
-        if " -Command " in text:
-            # Delivered to a POSIX login shell: the script is the last word.
-            return shlex.split(text)[-1]
-        return text
-    payload = text.split(marker, 1)[1].split()[0]
-    return base64.b64decode(payload).decode("utf-16-le")
+    return script_in(command)
 
 
 def test_closing_a_host_whose_sftp_invalidation_fails_still_closes_ssh():

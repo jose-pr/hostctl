@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import base64
+import re
 import subprocess
 import typing
 from pathlib import PureWindowsPath
@@ -38,6 +38,54 @@ def _literal(value: object) -> str:
         .replace("‛", "‛‛")
         + "'"
     )
+
+
+#: What a text expression spells as `[char]N` instead of quoting: everything
+#: but printable ASCII, and `"` and `%`. The result is ASCII with no newline,
+#: so no console code page, cmd.exe or C-runtime argument parser can change it.
+_SPELLED = re.compile(r'([^\x20-\x7e]|["%])')
+
+
+def text_expression(value: str) -> str:
+    """A PowerShell expression that evaluates to exactly `value`.
+
+    Plain text becomes one single-quoted literal; any other character is
+    spelled as `[char]N` (a UTF-16 unit) and joined, so the expression is one
+    line of printable ASCII that survives a command line under CreateProcess,
+    cmd.exe, a PowerShell login shell and an OEM-code-page stdin.
+    """
+    parts = _SPELLED.split(value)
+    if len(parts) == 1:
+        return _literal(value)
+    pieces = []
+    for index, part in enumerate(parts):
+        if index % 2:
+            data = part.encode("utf-16-le")
+            for unit in range(0, len(data), 2):
+                pieces.append(f"[char]{data[unit] | data[unit + 1] << 8}")
+        elif part:
+            pieces.append(_literal(part))
+    return "(-join(" + ",".join(pieces) + "))"
+
+
+def script_expression(script: str) -> str:
+    """One-line PowerShell that runs `script` from text, with no file.
+
+    The execution policy does not apply to a script block built from text,
+    and no decoding step stands between the text and the parser.
+    """
+    text = script.replace("\r\n", "\n")
+    return f"& ([ScriptBlock]::Create({text_expression(text)}))"
+
+
+#: Command-line text that runs the script PowerShell reads from standard input.
+#: `-Command -` cannot do this for a multi-line script: it consumes standard
+#: input itself, a line at a time, and drops a block no blank line follows.
+#: No `$`, `"` or `'`, so a PowerShell login shell cannot expand or split it.
+STDIN_SCRIPT_BOOTSTRAP = (
+    "[Console]::InputEncoding=[Text.Encoding]::UTF8;"
+    "& ([ScriptBlock]::Create([Console]::In.ReadToEnd()))"
+)
 
 
 def _crt_escape(value: str) -> str:
@@ -369,30 +417,35 @@ class PowerShellFlavour(ShellFlavour):
             # The portable join keeps the newline: nothing here crosses cmd.
             return ShellCommand(login_join((*options, "-Command", script)), None)
         if login_shell == "cmd" and one_line:
-            # `-Command` is plain-text stderr and, unlike a long
-            # `-EncodedCommand`, is not refused by endpoint protection. A
-            # newline cannot cross `cmd.exe /c`, hence the one-line rule.
+            # `-Command` keeps stderr plain text. A newline cannot cross
+            # `cmd.exe /c`, hence the one-line rule.
             joined = prelude + (";" + body if body else "") + ";"
             joined += epilogue.lstrip("\n")
             line = subprocess.list2cmdline((*options, "-Command", joined))
             return ShellCommand(_echo_argument(line), None)
         no_newline_body = not (set(body) & {"\r", "\n"})
-        if stdin_free and no_newline_body:
+        if stdin_free:
             # The script rides on standard input: nothing in the command line
             # for a login shell to parse or endpoint protection to flag. A
-            # multi-line construct is not safe here -- measured, PowerShell
-            # reads stdin line by line and drops a block that is not followed
-            # by a blank line -- so only a one-line body takes this route.
-            line = subprocess.list2cmdline((*options, "-Command", "-"))
+            # one-line body goes to `-Command -`; any other is read whole by
+            # the bootstrap, as `-Command -` drops a multi-line block that no
+            # blank line follows (measured).
+            word = "-" if no_newline_body else STDIN_SCRIPT_BOOTSTRAP
+            line = subprocess.list2cmdline((*options, "-Command", word))
             if login_shell == "cmd":
                 line = _echo_argument(line)
             return ShellCommand(line, None, stdin=script + "\n")
-        # Last resort: `-EncodedCommand` is inert under cmd.exe, PowerShell
-        # and a POSIX login shell alike, but it writes CLIXML to stderr and
-        # endpoint protection flags it.
-        payload = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-        command = (*options, "-EncodedCommand", payload)
-        return ShellCommand(subprocess.list2cmdline(command), None)
+        # The caller owns standard input, so the script rides on the command
+        # line as one line of text and the stdin it reads stays intact.
+        expression = script_expression(script)
+        if login_shell == "powershell":
+            words = (*options[1:], "-Command", expression)
+            line = f"& {_literal(program)} " + " ".join(_literal(w) for w in words)
+            return ShellCommand(line, None)
+        line = subprocess.list2cmdline((*options, "-Command", expression))
+        if login_shell == "cmd":
+            line = _echo_argument(line)
+        return ShellCommand(line, None)
 
     def invocation(
         self, script: str, *, executable: typing.Optional[str] = None

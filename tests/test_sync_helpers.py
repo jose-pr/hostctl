@@ -9,6 +9,7 @@ from pathapi.sync import PathAndStat, PathSyncer
 from hostctl.provider._contracts import ExecutorProvider, PathProvider
 from hostctl.system._kinds import PosixHost, WindowsHost
 from hostctl.sync import ProgressReader, host_checksum, stat_checksum
+from powershell_text import script_in
 
 
 class CountingMemPath(MemPath):
@@ -369,20 +370,7 @@ def test_the_default_sync_policy_runs_between_two_composite_paths():
 
 
 def _decoded_powershell(command):
-    """The script inside a rendered PowerShell command.
-
-    `PowerShellFlavour.command()` submits `-EncodedCommand <base64 utf-16le>`
-    so a remote login shell cannot reinterpret it; assertions about what was
-    rendered look inside rather than at the wrapper.
-    """
-    import base64
-
-    text = str(command)
-    marker = "-EncodedCommand "
-    if marker not in text:
-        return text
-    payload = text.split(marker, 1)[1].split()[0]
-    return base64.b64decode(payload).decode("utf-16-le")
+    return script_in(command)
 
 
 def test_a_remote_checksum_separates_options_from_the_filename():

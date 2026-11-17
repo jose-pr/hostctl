@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -386,6 +387,11 @@ class _FakeSSHRunProcess:
         # differences are the direct-argv branch just below and
         # `shell=os.name != "nt"` at the call itself.
         invocation = command
+        if os.name == "nt" and command.startswith("& "):
+            # A PowerShell login shell parses a line that starts with the call
+            # operator; CreateProcess would not.
+            invocation = ["powershell.exe", "-NoProfile", "-NonInteractive"]
+            invocation += ["-Command", command]
         encoding = options.get("encoding")
         stdin = options.get("stdin")
         input_value = stdin.read() if hasattr(stdin, "read") else None
@@ -451,8 +457,10 @@ class LocalWinRSProtocol:
         executable = "powershell.exe" if os.name == "nt" else shutil.which("pwsh")
         if not executable:
             raise NotImplementedError("PowerShell is unavailable for fake WinRM")
+        # WinRS joins the arguments with spaces and quotes nothing; so does this.
+        line = " ".join([executable, *arguments])
         process = subprocess.Popen(
-            [executable, *arguments],
+            line if os.name == "nt" else shlex.split(line),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

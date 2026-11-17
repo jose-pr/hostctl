@@ -474,14 +474,16 @@ def test_powershell_command_survives_a_remote_cmd_login_shell(value):
     OpenSSH's default shell is cmd.exe, which parses it before PowerShell
     ever sees it. Escaping with `subprocess.list2cmdline` -- a CreateProcess
     rule that escapes nothing for a shell -- failed all 7 measured values,
-    one of them by running text an argument carried. Base64 of UTF-16LE is
-    inert under cmd.exe, PowerShell and a POSIX login shell alike."""
+    one of them by running text an argument carried. The script is one line
+    of single-quoted text with every `"`, `%` and newline spelled `[char]N`, so
+    cmd.exe finds nothing in it to parse."""
     code = "import sys; print(ascii(sys.argv[1]))"
     rendered = POWERSHELL.command(((sys.executable, "-c", code, value),))
 
-    # Exactly what a stock Windows OpenSSH server does with the string.
+    # Exactly what a stock Windows OpenSSH server does with the string: it is
+    # the command line, verbatim, not an argument that gets quoted again.
     result = subprocess.run(
-        ["cmd.exe", "/d", "/s", "/c", rendered.command],
+        "cmd.exe /d /c " + rendered.command,
         capture_output=True,
         text=True,
         check=False,
@@ -491,12 +493,23 @@ def test_powershell_command_survives_a_remote_cmd_login_shell(value):
     assert result.stdout.strip() == ascii(value)
 
 
-def test_powershell_command_is_inert_under_any_parser():
-    rendered = POWERSHELL.command((Cmdlet("Write-Output", 'a" & echo INJECTED & "'),))
+@pytest.mark.skipif(
+    shutil.which("powershell.exe") is None or shutil.which("cmd.exe") is None,
+    reason="needs Windows PowerShell and cmd.exe",
+)
+def test_powershell_command_is_inert_under_cmd():
+    hostile = 'a" & echo INJECTED & "'
+    rendered = POWERSHELL.command((Cmdlet("Write-Output", hostile),))
 
-    assert "-EncodedCommand" in rendered.command
-    assert "INJECTED" not in rendered.command
-    assert "&" not in rendered.command
+    result = subprocess.run(
+        "cmd.exe /d /c " + rendered.command,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [hostile]
 
 
 def test_cmd_declines_argv_invocation_rather_than_corrupting_it():

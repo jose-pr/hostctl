@@ -12,10 +12,12 @@ from pathapi import WindowsPathname
 from hostctl.transports.ssh._config import SSHConfig
 from hostctl.transports.ssh._executor import _clixml_text
 from hostctl.shell import CMD, POWERSHELL
+from powershell_text import script_in
 
 ONE_LINE = (("Write-Output", "hi"),)
 WITH_COMMENT = ("Write-Output hi # trailing",)
 MULTI_LINE = ("if ($true) {\n  Write-Output hi\n}",)
+BODIES = (ONE_LINE, WITH_COMMENT, MULTI_LINE)
 
 
 def test_a_cmd_login_gets_command_for_a_one_line_body():
@@ -23,16 +25,19 @@ def test_a_cmd_login_gets_command_for_a_one_line_body():
     assert "-Command" in line and "-EncodedCommand" not in line
 
 
-@pytest.mark.parametrize("login", (None, "powershell"))
-def test_other_logins_keep_the_encoded_fallback(login):
-    line = POWERSHELL.command(ONE_LINE, login_shell=login).command
-    assert "-EncodedCommand" in line
-
-
-@pytest.mark.parametrize("body", (WITH_COMMENT, MULTI_LINE))
-def test_a_comment_or_newline_cannot_cross_cmd_in_a_command_argument(body):
-    line = POWERSHELL.command(body, login_shell="cmd").command
-    assert "-EncodedCommand" in line
+@pytest.mark.parametrize(
+    "login, body",
+    [(login, body) for login in (None, "powershell") for body in BODIES]
+    + [("cmd", WITH_COMMENT), ("cmd", MULTI_LINE)],
+)
+def test_a_taken_stdin_gets_the_script_as_one_line_of_text(login, body):
+    """No base64 and no newline: the script is text a PowerShell expression builds."""
+    rendered = POWERSHELL.command(body, login_shell=login)
+    assert rendered.stdin is None
+    assert "\n" not in rendered.command and "\r" not in rendered.command
+    assert "ScriptBlock]::Create" in rendered.command
+    assert "-EncodedCommand" not in rendered.command
+    assert "Base64" not in rendered.command
 
 
 def test_a_free_stdin_carries_a_script_with_a_comment():
@@ -43,11 +48,12 @@ def test_a_free_stdin_carries_a_script_with_a_comment():
     assert "# trailing\n$host.SetShouldExit(" in rendered.stdin
 
 
-def test_a_multi_line_body_never_uses_stdin():
-    """PowerShell reads stdin line by line and drops an unterminated block."""
+def test_a_multi_line_body_on_a_free_stdin_is_read_whole_by_the_bootstrap():
+    """`-Command -` drops a multi-line block that no blank line follows."""
     rendered = POWERSHELL.command(MULTI_LINE, login_shell="cmd", stdin_free=True)
-    assert rendered.stdin is None
-    assert "-EncodedCommand" in rendered.command
+    assert "ReadToEnd" in rendered.command
+    assert "-EncodedCommand" not in rendered.command
+    assert "if ($true) {\n  Write-Output hi\n}" in rendered.stdin
 
 
 def test_a_posix_login_gets_the_script_as_the_last_word():
@@ -117,7 +123,8 @@ def test_a_run_with_its_own_input_keeps_stdin_for_the_caller():
     host, connection = _host()
     host.run("Write-Output hi # trailing", input="data", check=False)
     command, stdin = connection.calls[0]
-    assert "-EncodedCommand" in command
+    assert "-EncodedCommand" not in command
+    assert "# trailing" in script_in(command)
     assert stdin == b"data"
 
 
@@ -173,3 +180,11 @@ def test_the_status_and_plain_stderr_survive_the_stdin_route(script, status):
     )
     assert completed.returncode == status
     assert not completed.stderr.startswith(b"#< CLIXML")
+
+
+def test_a_text_expression_is_one_line_of_printable_ascii():
+    from hostctl.shell._powershell import text_expression
+
+    expression = text_expression('caf\u00e9 "q" 100%\r\n\U0001f600\t')
+    assert all(" " <= char <= "~" for char in expression)
+    assert expression.count("[char]") == 9
