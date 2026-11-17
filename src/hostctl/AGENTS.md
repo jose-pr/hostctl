@@ -704,10 +704,11 @@ Behaviour:
 - PowerShell over SSH: `PowerShellFlavour.command(..., login_shell=,
   stdin_free=)` renders `-Command SCRIPT` for a `cmd` login shell (a one-line
   script, escaped for the extra parse) and a POSIX one; a script with a `#`
-  goes on the channel's stdin (`-Command -`) when the call has no
-  `input=`/`stdin=`; a multi-line script or taken stdin falls back to
-  `-EncodedCommand` (CLIXML stderr, decoded for `run()`; endpoint protection
-  flags it). Every form starts with `$ProgressPreference='SilentlyContinue'`,
+  goes on the channel's stdin (`-Command -`, or for a multi-line script a
+  one-line `-Command` bootstrap that reads stdin whole) when the call has no
+  `input=`/`stdin=`; with stdin taken the script is one `-Command` argument,
+  `& ([ScriptBlock]::Create(...))` over quoted text. No script is base64-decoded
+  or written to a file. Every form starts with `$ProgressPreference='SilentlyContinue'`,
   and `PWSH` adds `$PSStyle.OutputRendering = 'PlainText'`, so captured output
   carries no ANSI colour.
 - See "Gotchas" for fork behaviour and the event-loop thread.

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- No PowerShell script is base64-decoded and run on a target any more, and
+  `-EncodedCommand` is gone: scanners flag both. A script travels as plain
+  text and runs with `& ([ScriptBlock]::Create(...))`, which the execution
+  policy does not govern and which writes no file. Over SSH a multi-line
+  script is read from stdin by a one-line `-Command` bootstrap, and a script
+  whose call keeps stdin is one `-Command` argument of quoted text (`$input`
+  is empty there; read `[Console]::In`). The pywinrm leg sends the script as
+  UTF-8 on stdin, and the native leg and the WinRM path scripts carry hosts,
+  paths and markers as quoted literals. File contents still move as base64
+  chunks written as bytes and never executed.
+
 ## [0.4.1] - 2026-10-22
 
 ### Fixed

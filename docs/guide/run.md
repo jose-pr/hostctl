@@ -477,11 +477,13 @@ The PowerShell dialect picks how its script travels by what parses it. Under a
 parse; under a POSIX login shell `-Command` always. A script that cannot cross
 `cmd.exe /c` as an argument (it carries a `#` comment, which the status
 epilogue must not follow on the same line) is sent on the channel's standard
-input (`-Command -`) when the call passes no `input=`/`stdin=` of its own. Only
-a multi-line script, or one whose stdin is taken, falls back to
-`-EncodedCommand`: it is inert under any parser, but it writes CLIXML to
-stderr, endpoint protection flags it, and `run()` decodes that stderr back to
-text (a spawned process's stderr stays CLIXML).
+input (`-Command -`) when the call passes no `input=`/`stdin=` of its own; a
+multi-line script is read from stdin whole by a one-line `-Command` bootstrap.
+When the call's stdin is taken, the script is one `-Command` argument of
+quoted text (newlines, `"`, `%` and non-ASCII characters spelled `[char]N`),
+run with `& ([ScriptBlock]::Create(...))`; the caller's data stays on stdin and
+is read with `[Console]::In` (`$input` is empty). Nothing is base64-decoded or
+written to a file, so the execution policy does not apply.
 
 ## What a rendered command may contain
 
