@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
         python-version: ["3.9", "3.14"] # oldest + newest supported
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +32,7 @@ jobs:
       - name: Check formatting
         # One leg: formatting is platform- and version-independent, and
         # running it on all six would report the same thing six times.
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
+        if: matrix.os == 'ubuntu-24.04' && matrix.python-version == '3.14'
         run: python -m black --check src tests
       - name: Run tests
         run: python -m pytest -q -rs
@@ -44,7 +44,7 @@ jobs:
   # extra is not installed on 3.9, so only 3.10 holds pypsrp at its floor.
   floors:
     name: Floors (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -85,7 +85,7 @@ jobs:
   build:
     name: Build distribution
     needs: [test, floors]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -135,7 +135,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
         python-version: ["3.9", "3.14"] # oldest + newest supported
     defaults:
       run:
@@ -188,7 +188,7 @@ jobs:
   docs-gate:
     name: Build documentation strictly (gate only)
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -202,7 +202,7 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: [build, docs-gate, wheel-smoke]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -254,7 +254,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: github-release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: pypi
       url: https://pypi.org/project/hostctl/
@@ -284,7 +284,7 @@ jobs:
     name: Deploy the docs for this release
     needs: github-release
     if: ${{ !contains(github.ref_name, '-') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: write
     steps:

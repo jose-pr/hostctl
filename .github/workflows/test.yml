@@ -35,17 +35,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.9"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.10"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.11"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.12"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.13"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.14"
           - os: windows-latest
             python-version: "3.9"
@@ -71,12 +71,12 @@ jobs:
       - name: Check formatting
         # One leg: formatting is platform- and version-independent, and
         # running it on all six would report the same thing six times.
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
+        if: matrix.os == 'ubuntu-24.04' && matrix.python-version == '3.14'
         run: python -m black --check src tests
       - name: Install zsh and fish for the shell corpus
         # The corpus runs each flavour in its real shell and skips a shell
         # that is not installed; the runner image has bash and dash only.
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-24.04'
         run: sudo apt-get update && sudo apt-get install --yes zsh fish
       - name: Run tests
         # A leaked resource then fails the test that leaked it (tests/conftest.py).
@@ -91,7 +91,7 @@ jobs:
   # extra is not installed on 3.9, so only 3.10 holds pypsrp at its floor.
   floors:
     name: Floors (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -138,7 +138,7 @@ jobs:
   # install them.
   package:
     name: Build distribution
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -169,7 +169,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
         python-version: ["3.9", "3.14"] # oldest + newest supported
     defaults:
       run:
@@ -216,7 +216,7 @@ jobs:
 
   conformance-live:
     name: Cross-transport conformance (live Linux legs)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       # The dispatched ref, like the test job above. Without it this job
@@ -263,7 +263,7 @@ jobs:
   # and this job has been green once; then drop continue-on-error to gate.
   downstream-pytruenas:
     name: "Downstream: pytruenas suite (informative)"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 20
     steps:
