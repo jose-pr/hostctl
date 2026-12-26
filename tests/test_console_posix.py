@@ -992,20 +992,29 @@ class _PtyPort(_PtyStream):
 
 
 class _BlockingPty:
-    """A process whose `read` blocks, as a QEMU console or container TTY does."""
+    """A process whose `read` blocks, as a QEMU console or container TTY does.
+
+    The reader thread outlives the test, so it reads a descriptor of its own:
+    the shell's number is given to the next test's pty once closed.
+    """
 
     def __init__(self, fd):
-        self.fd = fd
+        self.fd = os.dup(fd)
         self.returncode = None
 
     def read(self, size=-1):
+        data = b""
         while True:
             try:
-                return os.read(self.fd, size if size > 0 else 65536)
+                data = os.read(self.fd, size if size > 0 else 65536)
             except BlockingIOError:
                 select.select([self.fd], [], [], 0.5)
+                continue
             except OSError:
-                return b""
+                pass
+            if not data:
+                os.close(self.fd)
+            return data
 
     def write(self, data):
         _write_all(self.fd, data)
