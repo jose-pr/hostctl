@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import select
+import signal
 import subprocess
 import sys
 import threading
@@ -898,6 +899,9 @@ class _PtyShell:
         if self.pid == 0:  # pragma: no cover - child
             os.environ["PS1"] = "root@device:~# "
             os.environ.pop("ENV", None)
+            # A suite started as a background job inherits an ignored SIGINT,
+            # and a shell keeps ignoring what it was started ignoring.
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
             os.execvp(argv[0], argv)
         # Non-blocking, so every helper below can bound how long it waits.
         os.set_blocking(self.fd, False)
