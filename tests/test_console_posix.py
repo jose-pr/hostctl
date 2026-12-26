@@ -160,14 +160,15 @@ def _stream(out=b"", err=b"", rc=0):
 
 def _feed_all(data, size):
     frame = _Frame(TOKEN)
-    emitted_out = emitted_err = b""
+    # bytearray: joining bytes would cost more than the parser being timed.
+    emitted_out, emitted_err = bytearray(), bytearray()
     for offset in range(0, len(data), size):
         out, err = frame.feed(data[offset : offset + size])
         emitted_out += out
         emitted_err += err
         if frame.state == "done":
             break
-    return frame, emitted_out, emitted_err
+    return frame, bytes(emitted_out), bytes(emitted_err)
 
 
 @pytest.mark.parametrize("size", [1, 2, 3, 7, 13, 64, 100000])
