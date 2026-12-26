@@ -9,6 +9,13 @@ record. Earlier releases are recorded in `CHANGELOG.md` only.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-26
+
+A patch release for Windows targets: PowerShell scripts travel as plain text, never
+as base64 that is decoded and run, which security scanners flag; a script too
+large for the command line is staged over SFTP on a `cmd` login shell. No
+library API changed.
+
 ## [0.4.1] - 2026-10-22
 
 A patch release of the command line: it enters through `duho.run`, so Ctrl-C
