@@ -321,27 +321,25 @@ connection timeouts belong to the transport configs in its
 | `ContainerConfig`, `https://` `engine_url` | the same as pywinrm | docker-py `TLSConfig(verify=)` |
 | `SSHConfig` | `known_hosts` (see SSH) | -- (`TypeError`) |
 
-- **The OS trust**, on Python 3.10+ with `truststore` (which the `winrm`,
-  `psrp` and `container` extras install there), is decided by the
-  platform's own verifier. Windows: CryptoAPI, as for Schannel -- a public
+- **The OS trust**, on Python 3.10+, is decided by the platform's own
+  verifier (`syshttp.tls`, which the `winrm`, `psrp` and `container` extras
+  install). Windows: CryptoAPI, as for Schannel -- a public
   root the machine has not stored yet is fetched from Windows Update.
   macOS: the Security framework, keychains included. Linux and the BSDs:
   OpenSSL with the system's CA file and directory (`update-ca-trust`,
   `update-ca-certificates`, `certctl`; `SSL_CERT_FILE`/`SSL_CERT_DIR`
   override them). Only the sessions hostctl builds use it; `ssl` is not
   patched for the rest of the process.
-- **On Python 3.9, or without `truststore`**, it is what
-  `ssl.create_default_context()` loads. Windows: the ROOT and CA stores as
-  they are on the machine -- a root Windows downloads on first use is absent
-  until something has fetched it. Linux and the BSDs: as above. macOS: the
-  Python build's OpenSSL file (`/etc/ssl/cert.pem` for Apple's Python), not
-  the keychain -- a CA added to a keychain needs `verify=` or
-  `REQUESTS_CA_BUNDLE`.
+- **On Python 3.9** OpenSSL checks against the store as `ssl` loads it.
+  Windows: the ROOT and CA stores as they are on the machine -- a root Windows
+  downloads on first use is absent until something has fetched it. Linux and
+  the BSDs: as above. macOS: the Python build's OpenSSL file with the
+  keychains' trusted roots added.
 - A set CA variable is the only trust, as it is in `requests`, checked by
   OpenSSL; a missing file it names raises `FileNotFoundError` naming the
   variable. The `winrm`, `psrp` and `container` extras need
   `requests>=2.32.3`, `urllib3>=2.0.2` (1.26 refuses `verify=True` to a host
-  given by IP address) and, on Python 3.10+, `truststore>=0.10.5`.
+  given by IP address) and `syshttp>=0.1.4`.
 
 - **URI key** `verify`: `1/true/yes/on` or `0/false/no/off`, else (TLS
   schemes) a percent-encoded bundle path. `connection_uri` renders it where

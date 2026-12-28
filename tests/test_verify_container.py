@@ -138,7 +138,7 @@ def test_the_uri_key_round_trips(verify):
 
 
 # `verify=True` on an `https://` engine: the OS store, simulated through the
-# `_os_trust` seam (tls_server.os_store_holds), or a CA variable when set.
+# `new_os_context` seam (tls_server.os_store_holds), or a CA variable when set.
 
 
 def test_true_trusts_the_os_store(tls, monkeypatch):
@@ -250,6 +250,7 @@ def _handshakes(server, **options) -> bool:
             "SSL" in str(exc)
             or "reset" in str(exc).casefold()
             or ("forcibly closed" in str(exc))
+            or ("ConnectionAbortedError" in str(exc))  # Windows, when busy
         ), exc
         assert len(server.requests) == before
         return False

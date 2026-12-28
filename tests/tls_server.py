@@ -284,30 +284,33 @@ def os_store_holds(monkeypatch: typing.Any, bundle: str) -> None:
     touching the real one: the context is still the real one (truststore's
     platform verifier where it is installed), with the CA added to it alone.
     """
-    from hostctl.host import _tls
+    from syshttp import tls
 
-    build = _tls._os_trust
+    build = tls.new_os_context
 
-    def holding() -> ssl.SSLContext:
-        context = build()
-        context.load_verify_locations(cafile=bundle)
+    def holding(
+        cafile: typing.Any = None, capath: typing.Any = None, **options: typing.Any
+    ) -> ssl.SSLContext:
+        context = build(cafile, capath, **options)
+        if cafile is None and capath is None:
+            context.load_verify_locations(cafile=bundle)
         return context
 
-    monkeypatch.setattr(_tls, "_os_trust", holding)
+    monkeypatch.setattr(tls, "new_os_context", holding)
 
 
 def os_trust_built(monkeypatch: typing.Any) -> typing.List[ssl.SSLContext]:
     """Record each context hostctl's OS trust builds; it is still built as before."""
-    from hostctl.host import _tls
+    from syshttp import tls
 
-    build = _tls._os_trust
+    build = tls.new_os_context
     built: typing.List[ssl.SSLContext] = []
 
-    def recording() -> ssl.SSLContext:
-        built.append(build())
+    def recording(*paths: typing.Any, **options: typing.Any) -> ssl.SSLContext:
+        built.append(build(*paths, **options))
         return built[-1]
 
-    monkeypatch.setattr(_tls, "_os_trust", recording)
+    monkeypatch.setattr(tls, "new_os_context", recording)
     return built
 
 

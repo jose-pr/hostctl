@@ -289,7 +289,7 @@ def test_pathlib_bundle_on_the_psrp_mapping(tmp_path):
 
 
 # `verify=True` on pywinrm and PSRP: the OS store, simulated through the
-# `_os_trust` seam (tls_server.os_store_holds), or a CA variable when set.
+# `new_os_context` seam (tls_server.os_store_holds), or a CA variable when set.
 
 
 @pytest.mark.parametrize("send", _LEGS)

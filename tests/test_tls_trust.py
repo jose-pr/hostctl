@@ -1,7 +1,7 @@
 """`host._tls`: what `verify=True` trusts on the `requests`-based legs.
 
 "The OS store" is simulated by adding a throwaway CA to the context the
-`_os_trust` seam builds; the real machine's store is never touched. certifi is
+`syshttp.tls.new_os_context` builds; the real machine's store is never touched. certifi is
 proven unused by pointing `requests`' own default bundle at the server's CA: a
 session that read it would accept the server.
 """
@@ -18,6 +18,7 @@ import pytest
 
 pytest.importorskip("cryptography")
 requests = pytest.importorskip("requests")
+syshttp_tls = pytest.importorskip("syshttp.tls")
 
 from hostctl.host import _tls  # noqa: E402
 from tls_server import (  # noqa: E402
@@ -70,8 +71,13 @@ def _trusted() -> "requests.Session":
 
 def test_without_a_variable_the_os_store_is_the_trust(monkeypatch):
     marker = ssl.create_default_context()
-    monkeypatch.setattr(_tls, "_os_trust", lambda: marker)
+    asked = []
+    monkeypatch.setattr(
+        syshttp_tls, "new_os_context", lambda **options: asked.append(options) or marker
+    )
     assert _tls._default_context() is marker
+    # No certificate of the user's own store is offered to a server.
+    assert asked == [{"client_certificates": False}]
 
 
 @pytest.mark.parametrize("name", _tls._ENV_BUNDLES)
@@ -120,7 +126,7 @@ def test_certifi_is_not_consulted(tls, monkeypatch):
 
 def test_nothing_is_loaded_into_the_context(tls, monkeypatch):
     context = ssl.create_default_context(cafile=tls.bundle)
-    monkeypatch.setattr(_tls, "_os_trust", lambda: context)
+    monkeypatch.setattr(syshttp_tls, "new_os_context", lambda **options: context)
     before = context.cert_store_stats()
     session = requests.Session()
     _tls._trust_session(session)
@@ -183,13 +189,6 @@ def test_the_os_trust_is_the_platform_verifier():
     assert context.check_hostname is True
 
 
-def test_without_truststore_openssl_loads_the_store(monkeypatch):
-    monkeypatch.setitem(sys.modules, "truststore", None)
-    context = _tls._default_context()
-    assert type(context) is ssl.SSLContext
-    assert context.verify_mode == ssl.CERT_REQUIRED
-
-
 @pytest.mark.skipif(sys.version_info >= (3, 10), reason="truststore needs 3.10+")
 def test_below_3_10_openssl_loads_the_store():
     assert type(_tls._default_context()) is ssl.SSLContext
@@ -237,7 +236,7 @@ def test_nothing_is_loaded_into_the_platform_verifier(tls, monkeypatch):
         "set_default_verify_paths",
     ):
         monkeypatch.setattr(context, name, refuse)
-    monkeypatch.setattr(_tls, "_os_trust", lambda: context)
+    monkeypatch.setattr(syshttp_tls, "new_os_context", lambda **options: context)
     assert _get(tls, _trusted()) is True
 
 

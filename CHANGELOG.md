@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `verify=True` on the pywinrm, PSRP and `https://` container legs takes the operating
+  system's trust from `syshttp` (`syshttp.tls`) instead of code of hostctl's own. The
+  `winrm`, `psrp`, `winrm-credssp`, `winrm-kerberos` and `container` extras require
+  `syshttp>=0.1.4` in place of `truststore`. On Python 3.9 on macOS the keychains'
+  trusted roots count too, and a bundle from `REQUESTS_CA_BUNDLE` or `CURL_CA_BUNDLE`
+  is checked without OpenSSL's strict X.509 rules on Python 3.13 and later as before it.
+
 ## [0.4.2] - 2026-12-26
 
 ### Changed

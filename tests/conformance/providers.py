@@ -560,9 +560,14 @@ class _FakeDockerContainer:
         )
 
     def get_archive(self, path):
-        stream = io.BytesIO()
-        with tarfile.open(fileobj=stream, mode="w") as archive:
-            archive.add(path, arcname=os.path.basename(path) or ".")
+        def stream():
+            # Built when it is read, as an engine sends it: `stat()` closes it
+            # unread, and `path` may be the root of the machine's own disk.
+            archived = io.BytesIO()
+            with tarfile.open(fileobj=archived, mode="w") as archive:
+                archive.add(path, arcname=os.path.basename(path) or ".")
+            yield archived.getvalue()
+
         value = os.lstat(path)
         metadata = {
             "name": os.path.basename(path),
@@ -578,7 +583,7 @@ class _FakeDockerContainer:
             "mtime": _rfc3339_nano(value.st_mtime),
             "linkTarget": os.readlink(path) if os.path.islink(path) else "",
         }
-        return [stream.getvalue()], metadata
+        return stream(), metadata
 
     def put_archive(self, path, data):
         with tarfile.open(fileobj=io.BytesIO(data), mode="r") as archive:

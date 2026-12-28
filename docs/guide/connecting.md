@@ -225,7 +225,7 @@ assert "secret" not in str(config)
 - **TLS.** `winrms://` (or `tls=True`) is HTTPS. The certificate is checked
   against the operating system's trust on every leg: the Windows
   certificate store on the native leg, and on pywinrm and PSRP the
-  platform's own verifier through `truststore` on Python 3.10+ (on 3.9 the
+  platform's own verifier on Python 3.10+ (on 3.9 the
   store as Python's `ssl` module loads it) -- or, when `REQUESTS_CA_BUNDLE`
   or `CURL_CA_BUNDLE` is set, that bundle alone. certifi is not used.
   `verify="ca.pem"` (`?verify=ca.pem`, a file or a hashed directory) trusts
