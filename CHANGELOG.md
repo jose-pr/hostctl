@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-28
+
 ### Changed
 
 - `verify=True` on the pywinrm, PSRP and `https://` container legs takes the operating
